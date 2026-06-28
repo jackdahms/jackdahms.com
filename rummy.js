@@ -182,9 +182,6 @@ function addPlayer(e) {
   keepDropdownOpen(e);
   
   let count = parseInt($("#player-count").text()) + 1;
-  if (count > 6) {
-    return;
-  }
   $("#player-count").text(count);
   
   let addInputElement = function(i, element) {
