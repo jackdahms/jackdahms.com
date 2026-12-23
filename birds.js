@@ -61,14 +61,19 @@ function parseLifeList(csvText) {
 
 function parseObsDate(obsDt) {
   // eBird format: "2024-05-01 14:32" (local time, no TZ info)
-  return Temporal.PlainDateTime.from(obsDt.replace(' ', 'T'));
+  const d = new Date(obsDt.replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) throw new Error('Invalid date');
+  return d;
 }
 
 function timeAgo(dt) {
-  const duration = Temporal.Now.plainDateTimeISO().since(dt, { largestUnit: 'days' });
-  if (duration.days >= 1)  return `${duration.days}d ago`;
-  if (duration.hours >= 1) return `${duration.hours}h ago`;
-  return `${duration.minutes}m ago`;
+  const diffMs = Date.now() - dt.getTime();
+  const days = Math.floor(diffMs / 86_400_000);
+  if (days >= 1) return `${days}d ago`;
+  const hours = Math.floor(diffMs / 3_600_000);
+  if (hours >= 1) return `${hours}h ago`;
+  const minutes = Math.max(0, Math.floor(diffMs / 60_000));
+  return `${minutes}m ago`;
 }
 
 // ─── Enrichment ───────────────────────────────────────────────────────────────
@@ -78,7 +83,7 @@ function enrichObs(allObs, notableSet, lifeListSet, cutoff) {
     .filter(obs => {
       try {
         const d = parseObsDate(obs.obsDt);
-        return Temporal.PlainDateTime.compare(d, cutoff) >= 0;
+        return d >= cutoff;
       } catch { return false; }
     })
     .map(obs => ({
@@ -87,7 +92,7 @@ function enrichObs(allObs, notableSet, lifeListSet, cutoff) {
       isNew:  lifeListSet.size > 0 && !lifeListSet.has(obs.comName.toLowerCase().replace(/\s*\(.*?\)$/, '')),
       _date:  parseObsDate(obs.obsDt)
     }))
-    .sort((a, b) => Temporal.PlainDateTime.compare(b._date, a._date));
+    .sort((a, b) => b._date - a._date);
 }
 
 // ─── Render ───────────────────────────────────────────────────────────────────
@@ -306,7 +311,7 @@ async function runReport() {
 
   const hours   = Math.min(hoursRaw, 720);
   const backDays = Math.min(Math.ceil(hours / 24), 30);
-  const cutoff  = Temporal.Now.plainDateTimeISO().subtract({ hours });
+  const cutoff  = new Date(Date.now() - hours * 3_600_000);
 
   // Persist settings
   localStorage.setItem(LS_KEY_APIKEY, apiKey);
@@ -359,7 +364,7 @@ async function runReport() {
 
     const coveredCodes = new Set([...notableSet, ...newOnlyCodes]);
     const baseObs = enrichedOnce.filter(o => !coveredCodes.has(o.speciesCode));
-    allEnrichedObs = [...notableEnriched, ...newDetailEnriched, ...baseObs].sort((a, b) => Temporal.PlainDateTime.compare(b._date, a._date));
+    allEnrichedObs = [...notableEnriched, ...newDetailEnriched, ...baseObs].sort((a, b) => b._date - a._date);
 
     renderStats(allEnrichedObs);
     renderResults(currentFilter);
